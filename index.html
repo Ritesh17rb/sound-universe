@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#030108">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Sound Universe — Audio-Reactive Galaxy</title>
+<style>
+:root{--ui-bg:rgba(6,3,18,.65);--ui-border:rgba(100,60,200,.2);--ui-text:rgba(200,185,255,.85);--ui-dim:rgba(140,120,200,.4);--accent:rgba(160,100,255,.6)}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#030108;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;color:var(--ui-text);touch-action:none;user-select:none;-webkit-user-select:none}
+@media(pointer:fine){html,body{cursor:none}}
+
+canvas{position:fixed;top:0;left:0;width:100%;height:100%}
+#bgCanvas{z-index:0}
+#mainCanvas{z-index:1;pointer-events:none}
+#glowCanvas{z-index:2;pointer-events:none;mix-blend-mode:screen;opacity:.65}
+
+/* ── Cursor (desktop only) ── */
+#cursor{position:fixed;z-index:50;pointer-events:none;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle,rgba(180,150,255,.3) 0%,rgba(120,80,255,.08) 50%,transparent 70%);transform:translate(-50%,-50%);display:none}
+@media(pointer:fine){#cursor{display:block}}
+
+/* ── Start Overlay ── */
+#startOverlay{position:fixed;inset:0;z-index:100;background:rgba(3,1,8,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;transition:opacity 1s,visibility 1s}
+#startOverlay.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.so-title{font-size:clamp(24px,6vw,56px);font-weight:200;letter-spacing:clamp(4px,1.5vw,10px);text-transform:uppercase;color:rgba(200,180,255,.75);text-align:center}
+.so-sub{font-size:clamp(10px,2vw,14px);color:rgba(130,110,190,.4);margin-top:6px;letter-spacing:clamp(1px,.5vw,3px);text-align:center}
+.so-actions{display:flex;gap:clamp(8px,2vw,16px);flex-wrap:wrap;justify-content:center;margin-top:clamp(24px,4vw,48px)}
+.so-btn{background:rgba(100,40,200,.2);border:1px solid rgba(140,80,255,.3);color:rgba(220,200,255,.9);padding:clamp(10px,2vw,14px) clamp(16px,3vw,32px);border-radius:30px;cursor:pointer;font-size:clamp(12px,2vw,15px);font-family:inherit;transition:all .35s;display:flex;align-items:center;gap:8px;letter-spacing:.5px;outline:none}
+.so-btn:hover,.so-btn:active{background:rgba(150,60,255,.4);transform:translateY(-1px);box-shadow:0 6px 24px rgba(120,40,255,.25)}
+.so-btn svg{width:clamp(14px,2.5vw,20px);height:clamp(14px,2.5vw,20px);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+
+/* ── Samples Panel ── */
+#samplesSection{margin-top:clamp(20px,3vw,36px);text-align:center;max-width:600px;width:100%}
+#samplesSection h3{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:rgba(140,120,200,.35);font-weight:400;margin-bottom:12px}
+.samples-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;max-height:180px;overflow-y:auto;padding:4px;scrollbar-width:thin;scrollbar-color:rgba(100,60,200,.3) transparent}
+.samples-grid::-webkit-scrollbar{width:4px}
+.samples-grid::-webkit-scrollbar-thumb{background:rgba(100,60,200,.3);border-radius:2px}
+.sample-btn{background:rgba(60,30,120,.25);border:1px solid rgba(100,60,200,.2);color:rgba(190,170,240,.75);padding:8px 10px;border-radius:12px;cursor:pointer;font-size:11px;font-family:inherit;transition:all .3s;text-align:center;outline:none;line-height:1.3}
+.sample-btn:hover,.sample-btn:active{background:rgba(120,50,220,.35);border-color:rgba(160,100,255,.4);color:rgba(230,210,255,.95)}
+.sample-btn.playing{background:rgba(160,60,255,.4);border-color:var(--accent);box-shadow:0 0 16px rgba(140,60,255,.2)}
+
+/* ── HUD (in-app UI) ── */
+#hud{position:fixed;z-index:10;inset:0;pointer-events:none;opacity:0;transition:opacity .5s}
+#hud.show{opacity:1}
+#hud>*{pointer-events:auto}
+
+#titleBar{position:fixed;top:clamp(12px,2vw,24px);left:50%;transform:translateX(-50%);text-align:center;pointer-events:none;width:90%;max-width:400px}
+#ht{font-size:clamp(9px,1.5vw,12px);letter-spacing:clamp(3px,1vw,6px);text-transform:uppercase;color:rgba(160,140,230,.35);font-weight:300}
+#nowPlaying{display:block;font-size:clamp(12px,2.2vw,16px);margin-top:5px;color:rgba(230,200,255,.7);font-weight:400;opacity:0;transition:opacity .5s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nowPlaying.show{opacity:1}
+
+/* Bottom controls */
+#controls{position:fixed;bottom:clamp(12px,2.5vw,28px);left:50%;transform:translateX(-50%);display:flex;gap:clamp(6px,1vw,10px);align-items:center;background:var(--ui-bg);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--ui-border);border-radius:50px;padding:clamp(5px,1vw,8px) clamp(10px,2vw,20px)}
+.btn{background:rgba(80,30,180,.2);border:1px solid rgba(120,60,220,.25);color:var(--ui-text);padding:clamp(5px,1vw,8px) clamp(10px,1.5vw,16px);border-radius:22px;cursor:pointer;transition:all .25s;font-size:clamp(10px,1.5vw,13px);display:flex;align-items:center;gap:5px;font-family:inherit;outline:none;white-space:nowrap}
+.btn:hover,.btn:active{background:rgba(130,50,240,.35)}
+.btn.active{background:rgba(160,60,255,.4);box-shadow:0 0 18px rgba(140,60,255,.25)}
+.btn svg{width:clamp(12px,2vw,16px);height:clamp(12px,2vw,16px);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.btn-icon{padding:clamp(5px,1vw,8px) clamp(6px,1vw,10px)}
+
+/* Sensitivity */
+#sensWrap{position:fixed;bottom:clamp(12px,2.5vw,28px);right:clamp(10px,2vw,24px);display:flex;align-items:center;gap:8px;background:var(--ui-bg);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--ui-border);border-radius:22px;padding:5px clamp(10px,1.5vw,14px)}
+#sensWrap label{font-size:clamp(8px,1.2vw,10px);color:var(--ui-dim);letter-spacing:1px;text-transform:uppercase}
+#sens{-webkit-appearance:none;appearance:none;width:clamp(50px,8vw,90px);height:3px;border-radius:2px;background:rgba(80,40,180,.3);outline:none;cursor:pointer}
+#sens::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:12px;border-radius:50%;background:rgba(180,120,255,.8);border:none;cursor:pointer;box-shadow:0 0 8px rgba(140,60,255,.4)}
+
+/* Samples tray (in-app) */
+#samplesTray{position:fixed;top:clamp(50px,7vw,80px);left:50%;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:90vw;pointer-events:auto}
+.st-btn{background:rgba(40,20,80,.4);border:1px solid rgba(80,40,160,.2);color:rgba(180,160,230,.6);padding:4px 10px;border-radius:14px;cursor:pointer;font-size:clamp(8px,1.2vw,10px);font-family:inherit;transition:all .25s;outline:none;white-space:nowrap}
+.st-btn:hover,.st-btn:active{background:rgba(100,40,200,.3);color:rgba(220,200,255,.85)}
+.st-btn.playing{background:rgba(140,50,240,.35);border-color:var(--accent);color:rgba(240,220,255,.9)}
+
+/* Frequency bars */
+#freqBars{position:fixed;bottom:clamp(60px,10vw,80px);left:50%;transform:translateX(-50%);display:flex;align-items:flex-end;gap:1px;height:35px;opacity:.3;pointer-events:none}
+.fbar{width:clamp(2px,.4vw,3px);border-radius:1px;transition:height .05s;will-change:height}
+
+/* Mobile adjustments */
+@media(max-width:640px){
+  #controls{padding:5px 10px;gap:5px;bottom:10px}
+  .btn span{display:none}
+  .btn{padding:8px}
+  #sensWrap{bottom:10px;right:8px;padding:4px 8px}
+  #sensWrap label{display:none}
+  #samplesTray{top:auto;bottom:58px;left:8px;right:8px;transform:none;max-width:100%;overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;padding:4px 0}
+  #samplesTray::-webkit-scrollbar{display:none}
+  #freqBars{bottom:52px}
+}
+
+@media(max-height:500px){
+  #samplesTray{display:none}
+  #freqBars{display:none}
+}
+</style>
+</head>
+<body>
+
+<canvas id="bgCanvas"></canvas>
+<canvas id="mainCanvas"></canvas>
+<canvas id="glowCanvas"></canvas>
+<div id="cursor"></div>
+
+<!-- ═══ START OVERLAY ═══ -->
+<div id="startOverlay">
+  <div class="so-title">Sound Universe</div>
+  <div class="so-sub">Audio-Reactive Galaxy Visualizer</div>
+  <div class="so-actions">
+    <button class="so-btn" id="goMic">
+      <svg viewBox="0 0 24 24"><rect x="9" y="1" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0"/><line x1="12" y1="17" x2="12" y2="22"/><line x1="8" y1="22" x2="16" y2="22"/></svg>
+      Microphone
+    </button>
+    <button class="so-btn" id="goFile">
+      <svg viewBox="0 0 24 24"><path d="M3 17v3a2 2 0 002 2h14a2 2 0 002-2v-3"/><polyline points="8 11 12 7 16 11"/><line x1="12" y1="7" x2="12" y2="19"/></svg>
+      Upload Audio
+    </button>
+    <button class="so-btn" id="goDemo">
+      <svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      Demo Mode
+    </button>
+  </div>
+  <div id="samplesSection">
+    <h3>Sample Tracks</h3>
+    <div class="samples-grid" id="samplesGrid"></div>
+  </div>
+</div>
+
+<!-- ═══ HUD ═══ -->
+<div id="hud">
+  <div id="titleBar">
+    <span id="ht">Sound Universe</span>
+    <span id="nowPlaying"></span>
+  </div>
+
+  <div id="samplesTray"></div>
+
+  <div id="freqBars"></div>
+
+  <div id="controls">
+    <button class="btn" id="btnMic">
+      <svg viewBox="0 0 24 24"><rect x="9" y="1" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg>
+      <span>Mic</span>
+    </button>
+    <button class="btn" id="btnUpload">
+      <svg viewBox="0 0 24 24"><path d="M3 17v3a2 2 0 002 2h14a2 2 0 002-2v-3"/><polyline points="8 11 12 7 16 11"/><line x1="12" y1="7" x2="12" y2="19"/></svg>
+      <span>Upload</span>
+    </button>
+    <button class="btn btn-icon" id="btnPause" style="display:none">
+      <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+    </button>
+    <button class="btn btn-icon" id="btnFS">
+      <svg viewBox="0 0 24 24"><polyline points="8 3 3 3 3 8"/><polyline points="16 3 21 3 21 8"/><polyline points="8 21 3 21 3 16"/><polyline points="16 21 21 21 21 16"/></svg>
+    </button>
+  </div>
+
+  <div id="sensWrap">
+    <label>Sens</label>
+    <input type="range" id="sens" min="0.3" max="2.5" step="0.05" value="1.2">
+  </div>
+</div>
+
+<input type="file" id="fileInput" accept="audio/*" hidden>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  SOUND UNIVERSE — Realistic Audio-Reactive Galaxy
+// ═══════════════════════════════════════════════════════════════
+
+// ── Sample tracks ──
+const SAMPLES = [
+  {file:'tere-liye.mpeg',       name:'Tere liye'},
+  {file:'radhe-radhe.mpeg',     name:'Radhe Radhe'},
+  {file:'paro.mpeg',            name:'Paro'},
+  {file:'see-you-again.mpeg',   name:'See You Again'},
+  {file:'ride-it.mpeg',         name:'Ride it'},
+  {file:'lollipop-lageli.mpeg', name:'Lollipop Lageli'},
+  {file:'waqt-badlna-hai.mpeg', name:'Waqt badlna hai'},
+  {file:'pal-pal-jeena.mpeg',   name:'Pal Pal Jeena'},
+  {file:'tere-bin.mpeg',        name:'Tere Bin'},
+  {file:'woh-din.mpeg',         name:'Woh Din'},
+  {file:'falling-for-you.mpeg', name:'Falling For you'},
+  {file:'illahi.mpeg',          name:'Illahi'},
+  {file:'tere-liye-sparkle.mpeg', name:'Tere liye ✨'},
+];
+
+// ── Realistic Star Color Temperatures (Kelvin → RGB) ──
+const STAR_TEMPS = [
+  {r:255,g:204,b:111}, // 3000K — red giant
+  {r:255,g:219,b:160}, // 4000K — orange
+  {r:255,g:238,b:210}, // 5000K — yellow-white (Sun)
+  {r:255,g:249,b:245}, // 6500K — white
+  {r:220,g:230,b:255}, // 8000K — blue-white
+  {r:180,g:200,b:255}, // 12000K — hot blue
+  {r:155,g:180,b:255}, // 20000K+ — very hot blue
+];
+
+// ── Color Palette ──
+const P = {
+  deepPurple:   {r:80, g:15, b:160},
+  electricBlue: {r:25, g:80, b:240},
+  hotPink:      {r:240,g:35, b:100},
+  gold:         {r:255,g:190,b:40},
+  teal:         {r:0,  g:190,b:180},
+  white:        {r:245,g:242,b:255},
+  crimson:      {r:200,g:25, b:50},
+  lavender:     {r:170,g:130,b:245},
+  cyan:         {r:70, g:200,b:245},
+  softOrange:   {r:255,g:160,b:60},
+  rose:         {r:255,g:100,b:150},
+};
+const WARM = [P.gold, P.hotPink, P.crimson, P.softOrange, P.rose, P.white];
+const COOL = [P.electricBlue, P.teal, P.cyan, P.lavender, P.white];
+const ALL_C = Object.values(P);
+
+// ── Nebula colors (muted, realistic) ──
+const NEBULA_COLORS = [
+  {r:60,g:10,b:120},  // dark purple
+  {r:20,g:50,b:150},  // deep blue
+  {r:120,g:20,b:60},  // dark rose
+  {r:10,g:80,b:90},   // dark teal
+  {r:100,g:40,b:10},  // warm brown
+  {r:30,g:20,b:80},   // dark indigo
+  {r:80,g:10,b:40},   // dark magenta
+  {r:15,g:60,b:60},   // deep cyan
+];
+
+// ── Utilities ──
+const rand = (a,b) => a+Math.random()*(b-a);
+const randInt = (a,b) => Math.floor(rand(a,b));
+const pick = arr => arr[randInt(0,arr.length)];
+const clamp = (v,lo,hi) => Math.max(lo,Math.min(hi,v));
+const lerp = (a,b,t) => a+(b-a)*t;
+const smoothstep = (a,b,t) => { const x=clamp((t-a)/(b-a),0,1); return x*x*(3-2*x); };
+const lerpC = (a,b,t) => ({r:lerp(a.r,b.r,t),g:lerp(a.g,b.g,t),b:lerp(a.b,b.b,t)});
+const rgba = (c,a=1) => `rgba(${c.r|0},${c.g|0},${c.b|0},${clamp(a,0,1)})`;
+const dist = (x1,y1,x2,y2) => Math.hypot(x2-x1,y2-y1);
+const TAU = Math.PI*2;
+const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints>0;
+
+// Easing
+const easeOutExpo = t => t===1?1:1-Math.pow(2,-10*t);
+const easeOutQuart = t => 1-Math.pow(1-t,4);
+const easeInOutSine = t => -(Math.cos(Math.PI*t)-1)/2;
+
+// ── Canvas Setup ──
+const bgC = document.getElementById('bgCanvas');
+const mainC = document.getElementById('mainCanvas');
+const glowC = document.getElementById('glowCanvas');
+const bgX = bgC.getContext('2d');
+const mainX = mainC.getContext('2d');
+const glowX = glowC.getContext('2d');
+
+let W, H, DPR, DIAG;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio||1, 2); // cap at 2x for performance
+  W = window.innerWidth;
+  H = window.innerHeight;
+  DIAG = Math.hypot(W,H);
+  [bgC,mainC,glowC].forEach(c => {
+    c.width = W*DPR;
+    c.height = H*DPR;
+    c.style.width = W+'px';
+    c.style.height = H+'px';
+    const ctx = c.getContext('2d');
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  });
+}
+window.addEventListener('resize', () => { resize(); galaxy&&galaxy.onResize(); });
+resize();
+
+// Build frequency bar DOM elements
+const freqBarsEl = document.getElementById('freqBars');
+const BAR_COUNT = 48;
+const barEls = [];
+for(let i=0;i<BAR_COUNT;i++){
+  const d=document.createElement('div');
+  d.className='fbar';
+  d.style.height='1px';
+  const ratio=i/BAR_COUNT;
+  const hue = ratio<.2?270:ratio<.6?220:330;
+  d.style.background=`hsla(${hue},70%,60%,.8)`;
+  freqBarsEl.appendChild(d);
+  barEls.push(d);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  AUDIO ENGINE
+// ═══════════════════════════════════════════════════════════
+class AudioEngine {
+  constructor(){
+    this.ctx=null;this.analyser=null;this.source=null;
+    this.freqData=null;this.timeData=null;
+    this.bass=0;this.mid=0;this.treble=0;this.subBass=0;
+    this.volume=0;this.energy=0;this.isBeat=false;
+    this.energyHist=[];this.beatCD=0;this.sensitivity=1.2;
+    this.active=false;this.mode=null;
+    this.audioEl=null;this.demoPhase=0;
+    this._prevBass=0;this._prevMid=0;this._prevTreble=0;
+    this.bassAttack=0;this.midAttack=0;this.trebleAttack=0;
+  }
+
+  async init(){
+    if(this.ctx)return;
+    this.ctx=new(window.AudioContext||window.webkitAudioContext)();
+    this.analyser=this.ctx.createAnalyser();
+    this.analyser.fftSize=4096;
+    this.analyser.smoothingTimeConstant=0.82;
+    this.freqData=new Uint8Array(this.analyser.frequencyBinCount);
+    this.timeData=new Uint8Array(this.analyser.fftSize);
+  }
+
+  async startMic(){
+    await this.init();this.stop();
+    if(this.ctx.state==='suspended') await this.ctx.resume();
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    this.source=this.ctx.createMediaStreamSource(stream);
+    this.source.connect(this.analyser);
+    this.active=true;this.mode='mic';this._stream=stream;
+  }
+
+  async loadURL(url,name){
+    await this.init();this.stop();
+    if(this.ctx.state==='suspended') await this.ctx.resume();
+    this.audioEl=new Audio();
+    this.audioEl.crossOrigin='anonymous';
+    this.audioEl.src=url;
+    this.audioEl.preload='auto';
+    this.source=this.ctx.createMediaElementSource(this.audioEl);
+    this.source.connect(this.analyser);
+    this.analyser.connect(this.ctx.destination);
+    await this.audioEl.play();
+    this.active=true;this.mode='file';this._mediaEl=this.audioEl;
+    this.audioEl.addEventListener('ended',()=>{this.active=false});
+  }
+
+  async loadFile(file){
+    await this.init();this.stop();
+    if(this.ctx.state==='suspended') await this.ctx.resume();
+    this.audioEl=new Audio();
+    this.audioEl.crossOrigin='anonymous';
+    this.audioEl.src=URL.createObjectURL(file);
+    this.source=this.ctx.createMediaElementSource(this.audioEl);
+    this.source.connect(this.analyser);
+    this.analyser.connect(this.ctx.destination);
+    await this.audioEl.play();
+    this.active=true;this.mode='file';this._mediaEl=this.audioEl;
+    this.audioEl.addEventListener('ended',()=>{this.active=false});
+  }
+
+  startDemo(){
+    this.stop();this.active=true;this.mode='demo';this.demoPhase=0;
+  }
+
+  stop(){
+    if(this._stream){this._stream.getTracks().forEach(t=>t.stop());this._stream=null}
+    if(this.audioEl){this.audioEl.pause();this.audioEl.currentTime=0}
+    if(this.source&&this.mode!=='file'){try{this.source.disconnect()}catch(e){}}
+    if(this._mediaEl){try{this.source.disconnect()}catch(e){}}
+    this.source=null;this._mediaEl=null;this.active=false;this.mode=null;
+  }
+
+  togglePause(){
+    if(!this.audioEl)return;
+    if(this.audioEl.paused){this.audioEl.play();this.active=true}
+    else{this.audioEl.pause();this.active=false}
+  }
+
+  update(dt){
+    if(this.mode==='demo'){this._demo(dt);return}
+    if(!this.active||!this.analyser){
+      this.bass=this.mid=this.treble=this.subBass=this.volume=this.energy=0;
+      this.bassAttack=this.midAttack=this.trebleAttack=0;
+      this.isBeat=false;return;
+    }
+
+    this.analyser.getByteFrequencyData(this.freqData);
+    this.analyser.getByteTimeDomainData(this.timeData);
+
+    // fftSize=4096 at 44100Hz → each bin ≈ 10.77Hz
+    let sbSum=0,bSum=0,mSum=0,tSum=0;
+    for(let i=1;i<6;i++) sbSum+=this.freqData[i];     // ~11-65Hz sub-bass
+    for(let i=6;i<24;i++) bSum+=this.freqData[i];      // ~65-260Hz bass
+    for(let i=24;i<186;i++) mSum+=this.freqData[i];    // ~260-2000Hz mid
+    for(let i=186;i<1024;i++) tSum+=this.freqData[i];  // ~2000-11000Hz treble
+
+    const sb=clamp((sbSum/5)/255,0,1);
+    const b=clamp((bSum/18)/255,0,1);
+    const m=clamp((mSum/162)/255,0,1);
+    const t=clamp((tSum/838)/255,0,1);
+
+    // Smooth with momentum
+    this.subBass=lerp(this.subBass,sb,.15);
+    this.bass=lerp(this.bass,b,.12);
+    this.mid=lerp(this.mid,m,.1);
+    this.treble=lerp(this.treble,t,.1);
+
+    // Attack detection (rate of increase)
+    this.bassAttack=Math.max(0,this.bass-this._prevBass);
+    this.midAttack=Math.max(0,this.mid-this._prevMid);
+    this.trebleAttack=Math.max(0,this.treble-this._prevTreble);
+    this._prevBass=this.bass;this._prevMid=this.mid;this._prevTreble=this.treble;
+
+    // RMS volume
+    let rms=0;
+    for(let i=0;i<this.timeData.length;i++){const v=(this.timeData[i]-128)/128;rms+=v*v}
+    this.volume=Math.sqrt(rms/this.timeData.length);
+    this.energy=this.bass*.4+this.mid*.35+this.treble*.25;
+
+    // Beat detection — spectral flux method
+    this.energyHist.push(this.energy);
+    if(this.energyHist.length>50)this.energyHist.shift();
+    const avg=this.energyHist.reduce((a,b)=>a+b,0)/this.energyHist.length;
+    this.beatCD=Math.max(0,this.beatCD-dt);
+    this.isBeat=this.energy>avg*1.35*this.sensitivity&&this.beatCD<=0&&this.energy>.12;
+    if(this.isBeat)this.beatCD=.18;
+  }
+
+  _demo(dt){
+    this.demoPhase+=dt;
+    const t=this.demoPhase;
+    // Multi-layered simulation of a dynamic track
+    const beat=Math.sin(t*3.5)>.7?1:0;
+    const drop=smoothstep(0,1,(Math.sin(t*.2)+1)/2);
+    this.subBass=clamp(.2+.4*Math.sin(t*1.4)*.5+beat*.3*drop,0,1);
+    this.bass=clamp(.25+.35*Math.sin(t*1.8)+.2*Math.sin(t*.7)+beat*.25*drop,0,1);
+    this.mid=clamp(.2+.3*Math.sin(t*2.5+1)+.15*Math.sin(t*1.1+2),0,1);
+    this.treble=clamp(.15+.2*Math.sin(t*3.2+2)+.15*Math.sin(t*1.6+3)+.1*Math.sin(t*5.1),0,1);
+    this.volume=clamp(this.bass*.45+this.mid*.3+this.treble*.15+this.subBass*.1,0,1);
+    this.energy=this.volume;
+
+    this.bassAttack=Math.max(0,this.bass-this._prevBass);
+    this.midAttack=Math.max(0,this.mid-this._prevMid);
+    this.trebleAttack=Math.max(0,this.treble-this._prevTreble);
+    this._prevBass=this.bass;this._prevMid=this.mid;this._prevTreble=this.treble;
+
+    this.energyHist.push(this.energy);
+    if(this.energyHist.length>50)this.energyHist.shift();
+    const avg=this.energyHist.reduce((a,b)=>a+b,0)/this.energyHist.length;
+    this.beatCD=Math.max(0,this.beatCD-dt);
+    this.isBeat=this.energy>avg*1.3*this.sensitivity&&this.beatCD<=0&&this.energy>.15;
+    if(this.isBeat)this.beatCD=.22;
+  }
+
+  getFreqBars(n){
+    if(this.mode==='demo'){
+      const bars=[];const t=this.demoPhase;
+      for(let i=0;i<n;i++){
+        const f=i/n;
+        bars.push(clamp(.05+.45*Math.sin(t*3+i*.35)+.25*Math.sin(t*1.5+i*.18)+.1*Math.cos(t*5+i*.5),0,1));
+      }
+      return bars;
+    }
+    if(!this.freqData)return new Array(n).fill(0);
+    const bars=[],step=Math.floor(1024/n);
+    for(let i=0;i<n;i++){
+      let s=0;for(let j=0;j<step;j++)s+=this.freqData[i*step+j]||0;
+      bars.push((s/step)/255);
+    }
+    return bars;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  PARTICLE SYSTEM — Realistic Physics
+// ═══════════════════════════════════════════════════════════
+const MAX_P=isMobile?3000:7000;
+const DRAG=.995; // velocity damping — space has thin ISM
+const G_PULL=.0002; // subtle central gravity
+
+class Particle{
+  constructor(){this.reset()}
+  reset(){
+    this.x=0;this.y=0;this.vx=0;this.vy=0;this.ax=0;this.ay=0;
+    this.life=0;this.maxLife=1;this.size=1;this.baseSize=1;
+    this.alpha=1;this.color={r:255,g:255,b:255};
+    this.type='star';this.twinkle=0;this.tSpeed=1;
+    this.trail=[];this.maxTrail=0;this.alive=false;
+    this.temp=6500;this.mass=1;this.turbulence=0;
+  }
+}
+
+class ParticleSystem{
+  constructor(){
+    this.particles=[];this.pool=[];
+    for(let i=0;i<MAX_P;i++)this.pool.push(new Particle());
+    this.count=0;
+  }
+
+  emit(cfg){
+    let p=this.pool.pop();
+    if(!p){
+      let oldest=null,minL=Infinity;
+      for(const pp of this.particles)if(pp.alive&&pp.life<minL){minL=pp.life;oldest=pp}
+      if(oldest){oldest.alive=false;this.count--;p=oldest;p.reset()}
+      else return null;
+    }
+    p.x=cfg.x||0;p.y=cfg.y||0;
+    p.vx=cfg.vx||0;p.vy=cfg.vy||0;
+    p.ax=cfg.ax||0;p.ay=cfg.ay||0;
+    p.life=cfg.life||1;p.maxLife=cfg.life||1;
+    p.size=cfg.size||1.5;p.baseSize=cfg.size||1.5;
+    p.color=cfg.color||pick(STAR_TEMPS);
+    p.type=cfg.type||'star';p.alpha=1;
+    p.twinkle=Math.random()*TAU;p.tSpeed=cfg.tSpeed||rand(.8,2.5);
+    p.trail=[];p.maxTrail=cfg.trail||0;
+    p.mass=cfg.mass||1;p.turbulence=cfg.turbulence||0;
+    p.alive=true;
+    this.particles.push(p);
+    this.count++;
+    return p;
+  }
+
+  update(dt){
+    const cx=W/2,cy=H/2;
+    for(let i=this.particles.length-1;i>=0;i--){
+      const p=this.particles[i];
+      if(!p.alive){this.particles.splice(i,1);continue}
+
+      // Gravity toward center (very subtle)
+      const dx=cx-p.x,dy=cy-p.y;
+      const d2=dx*dx+dy*dy+1;
+      const gf=G_PULL*p.mass/(Math.sqrt(d2));
+      p.vx+=dx*gf;p.vy+=dy*gf;
+
+      // Turbulence
+      if(p.turbulence>0){
+        p.vx+=Math.sin(p.y*.01+p.twinkle)*p.turbulence*dt;
+        p.vy+=Math.cos(p.x*.01+p.twinkle)*p.turbulence*dt;
+      }
+
+      // Physics
+      p.vx=(p.vx+p.ax*dt)*DRAG;
+      p.vy=(p.vy+p.ay*dt)*DRAG;
+      p.x+=p.vx;p.y+=p.vy;
+      p.life-=dt;
+
+      // Trail
+      if(p.maxTrail>0){
+        p.trail.push({x:p.x,y:p.y});
+        if(p.trail.length>p.maxTrail)p.trail.shift();
+      }
+
+      // Alpha and size based on life
+      const lr=clamp(p.life/p.maxLife,0,1);
+      if(p.type==='star'){
+        // Realistic twinkle — atmospheric scintillation
+        const tw=.65+.35*Math.sin(p.twinkle)*Math.sin(p.twinkle*1.7+1.3);
+        p.alpha=lr*tw;
+        p.size=p.baseSize*(0.8+0.2*Math.sin(p.twinkle*.7));
+      }else if(p.type==='dust'){
+        p.alpha=lr*.35*(.7+.3*Math.sin(p.twinkle));
+        p.size=p.baseSize;
+      }else if(p.type==='ember'){
+        // Supernova debris — bright start, slow fade
+        const fade=lr<.3?lr/.3:1;
+        p.alpha=fade*easeOutQuart(lr);
+        p.size=p.baseSize*(.5+.5*lr);
+      }else if(p.type==='shooting'){
+        p.alpha=lr;
+        p.size=p.baseSize;
+      }else{
+        p.alpha=lr;
+      }
+      p.twinkle+=p.tSpeed*dt;
+
+      if(p.life<=0){
+        p.alive=false;p.reset();
+        this.pool.push(p);
+        this.particles.splice(i,1);
+        this.count--;
+      }
+    }
+  }
+
+  pushFrom(x,y,force,radius){
+    for(const p of this.particles){
+      if(!p.alive)continue;
+      const d=dist(p.x,p.y,x,y);
+      if(d<radius&&d>1){
+        const f=force*(1-d/radius)*(1-d/radius); // inverse square falloff
+        p.vx+=(p.x-x)/d*f;
+        p.vy+=(p.y-y)/d*f;
+      }
+    }
+  }
+
+  draw(ctx){
+    ctx.save();
+    ctx.globalCompositeOperation='lighter';
+
+    for(const p of this.particles){
+      if(!p.alive||p.alpha<.008)continue;
+
+      // Trail
+      if(p.trail.length>2){
+        const tLen=p.trail.length;
+        for(let j=1;j<tLen;j++){
+          const t0=p.trail[j-1],t1=p.trail[j];
+          const ta=(j/tLen)*p.alpha;
+          const tw=p.size*(j/tLen)*.7;
+          ctx.beginPath();
+          ctx.moveTo(t0.x,t0.y);ctx.lineTo(t1.x,t1.y);
+          ctx.strokeStyle=rgba(p.color,ta*.35);
+          ctx.lineWidth=tw;ctx.lineCap='round';ctx.stroke();
+        }
+      }
+
+      // Particle body
+      const s=p.size;
+      if(p.type==='shooting'){
+        // Bright hot core + diffuse halo
+        const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,s*5);
+        g.addColorStop(0,rgba(P.white,p.alpha*.95));
+        g.addColorStop(.15,rgba(p.color,p.alpha*.6));
+        g.addColorStop(.5,rgba(p.color,p.alpha*.12));
+        g.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,s*5,0,TAU);ctx.fill();
+      }else if(p.type==='ember'){
+        const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,s*2.5);
+        g.addColorStop(0,rgba(P.white,p.alpha*.8));
+        g.addColorStop(.3,rgba(p.color,p.alpha*.5));
+        g.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,s*2.5,0,TAU);ctx.fill();
+      }else if(p.type==='dust'){
+        ctx.fillStyle=rgba(p.color,p.alpha);
+        ctx.beginPath();ctx.arc(p.x,p.y,s,0,TAU);ctx.fill();
+      }else{
+        // Star — point spread function (Airy disk approximation)
+        // Core + diffraction spikes + halo
+        const g=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,s*3);
+        g.addColorStop(0,rgba(P.white,p.alpha*.9));
+        g.addColorStop(.15,rgba(p.color,p.alpha*.7));
+        g.addColorStop(.4,rgba(p.color,p.alpha*.15));
+        g.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(p.x,p.y,s*3,0,TAU);ctx.fill();
+
+        // Diffraction spikes on brighter stars
+        if(s>1.5&&p.alpha>.4){
+          const sl=s*4*p.alpha;
+          ctx.strokeStyle=rgba(p.color,p.alpha*.2);
+          ctx.lineWidth=.5;
+          ctx.beginPath();ctx.moveTo(p.x-sl,p.y);ctx.lineTo(p.x+sl,p.y);ctx.stroke();
+          ctx.beginPath();ctx.moveTo(p.x,p.y-sl);ctx.lineTo(p.x,p.y+sl);ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  BACKGROUND STAR FIELD — Realistic night sky
+// ═══════════════════════════════════════════════════════════
+class StarField{
+  constructor(){
+    this.layers=[
+      this._make(isMobile?250:500,.25,.2,.5),
+      this._make(isMobile?120:220,.6,.5,1.2),
+      this._make(isMobile?40:80,1.4,1,2.5),
+    ];
+    this.rot=0;this.rotV=.00012;this.targetRotV=.00012;
+    this.parallaxX=0;this.parallaxY=0;
+  }
+
+  _make(n,spd,minS,maxS){
+    const stars=[];
+    for(let i=0;i<n;i++){
+      const temp=pick(STAR_TEMPS);
+      stars.push({
+        a:Math.random()*TAU,
+        d:rand(10,DIAG*.75),
+        s:rand(minS,maxS),
+        br:rand(.25,1),
+        tw:Math.random()*TAU,
+        tSpd:rand(.3,1.5),
+        color:temp,
+      });
+    }
+    return{stars,spd};
+  }
+
+  update(dt,vol,mid,mx,my){
+    this.targetRotV=.00012+vol*.0004;
+    this.rotV=lerp(this.rotV,this.targetRotV,.04);
+    this.rot+=this.rotV;
+
+    // Parallax from mouse/touch
+    if(!isMobile){
+      this.parallaxX=lerp(this.parallaxX,(mx-W/2)*.015,.03);
+      this.parallaxY=lerp(this.parallaxY,(my-H/2)*.015,.03);
+    }
+
+    for(const l of this.layers)
+      for(const s of l.stars)
+        s.tw+=s.tSpd*dt*(1+mid*1.5);
+  }
+
+  draw(ctx){
+    const cx=W/2,cy=H/2;
+    for(let li=0;li<this.layers.length;li++){
+      const l=this.layers[li];
+      const px=this.parallaxX*l.spd;
+      const py=this.parallaxY*l.spd;
+      for(const s of l.stars){
+        const a=s.a+this.rot*l.spd;
+        const x=cx+Math.cos(a)*s.d+px;
+        const y=cy+Math.sin(a)*s.d+py;
+        // Scintillation — realistic atmospheric twinkle
+        const scint=.55+.45*Math.sin(s.tw)*Math.sin(s.tw*1.3+.7);
+        const alpha=s.br*scint;
+        if(alpha<.03)continue;
+
+        // Realistic point spread
+        if(s.s>1){
+          const g=ctx.createRadialGradient(x,y,0,x,y,s.s*2.5);
+          g.addColorStop(0,rgba(s.color,alpha));
+          g.addColorStop(.3,rgba(s.color,alpha*.4));
+          g.addColorStop(1,'rgba(0,0,0,0)');
+          ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,s.s*2.5,0,TAU);ctx.fill();
+        }else{
+          ctx.fillStyle=rgba(s.color,alpha);
+          ctx.beginPath();ctx.arc(x,y,s.s,0,TAU);ctx.fill();
+        }
+      }
+    }
+  }
+
+  jolt(){this.rotV+=.002}
+}
+
+// ═══════════════════════════════════════════════════════════
+//  NEBULA — Layered emission nebula
+// ═══════════════════════════════════════════════════════════
+class NebulaSystem{
+  constructor(){
+    this.clouds=[];
+    for(let i=0;i<(isMobile?5:9);i++){
+      this.clouds.push({
+        x:rand(W*.05,W*.95),y:rand(H*.05,H*.95),
+        r:rand(180,isMobile?300:500),
+        color:NEBULA_COLORS[i%NEBULA_COLORS.length],
+        baseA:rand(.012,.04),a:0,
+        da:Math.random()*TAU,ds:rand(.03,.12),
+        pulse:Math.random()*TAU,ps:rand(.2,.5),
+        // Secondary gradient for depth
+        color2:NEBULA_COLORS[(i+3)%NEBULA_COLORS.length],
+        offset:rand(0,.3), // offset between primary and secondary
+      });
+    }
+  }
+
+  update(dt,vol,bass){
+    for(const c of this.clouds){
+      c.x+=Math.cos(c.da)*c.ds;c.y+=Math.sin(c.da)*c.ds;
+      if(c.x<-c.r)c.x=W+c.r;if(c.x>W+c.r)c.x=-c.r;
+      if(c.y<-c.r)c.y=H+c.r;if(c.y>H+c.r)c.y=-c.r;
+      c.pulse+=c.ps*dt;
+      const breathe=.5+.5*Math.sin(c.pulse);
+      c.a=c.baseA+vol*.08+bass*.04+breathe*c.baseA*.4;
+    }
+  }
+
+  draw(ctx){
+    ctx.save();ctx.globalCompositeOperation='screen';
+    for(const c of this.clouds){
+      // Primary cloud
+      const g=ctx.createRadialGradient(c.x,c.y,c.r*.05,c.x,c.y,c.r);
+      g.addColorStop(0,rgba(c.color,c.a*1.2));
+      g.addColorStop(.25,rgba(c.color,c.a*.7));
+      g.addColorStop(.6,rgba(c.color2,c.a*.25));
+      g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,TAU);ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SUPERNOVA — Realistic explosion physics
+// ═══════════════════════════════════════════════════════════
+class SupernovaSystem{
+  constructor(){this.novas=[];this.cd=0}
+
+  update(dt,bass,bassAttack,ps){
+    this.cd=Math.max(0,this.cd-dt);
+    // Trigger on strong bass attack (onset), not sustained bass
+    if((bassAttack>.06||bass>.6)&&this.cd<=0){
+      const intensity=clamp(bass*.7+bassAttack*3,0,1);
+      this.trigger(rand(W*.1,W*.9),rand(H*.1,H*.9),intensity,ps);
+      this.cd=.2+rand(0,.15);
+    }
+    for(let i=this.novas.length-1;i>=0;i--){
+      const n=this.novas[i];
+      n.age+=dt;
+      // Realistic expansion: fast initial, decelerating
+      const t=clamp(n.age/n.duration,0,1);
+      n.radius=n.maxR*easeOutExpo(t);
+      n.ringW=n.maxRingW*(1-t)*(1-t);
+      n.coreA=Math.max(0,1-t*2.5); // core fades fast
+      n.ringA=(1-t)*.6;
+      n.shellA=(1-t)*.2;
+      if(t>=1)this.novas.splice(i,1);
+    }
+  }
+
+  trigger(x,y,intensity,ps){
+    const color=pick(WARM);
+    const color2=pick(WARM);
+    const maxR=60+intensity*200;
+    const count=20+Math.floor(intensity*50);
+    const dur=1.2+intensity*.8;
+
+    this.novas.push({
+      x,y,radius:0,maxR,age:0,duration:dur,
+      color,color2,maxRingW:3+intensity*4,ringW:0,
+      coreA:1,ringA:0,shellA:0,
+    });
+
+    // Ejecta — radial burst with realistic velocity distribution
+    for(let i=0;i<count;i++){
+      const a=(i/count)*TAU+rand(-.15,.15);
+      // Maxwell-Boltzmann-like speed distribution
+      const spd=(rand(.5,1)**2)*6*(0.4+intensity);
+      ps.emit({
+        x:x+rand(-3,3),y:y+rand(-3,3),
+        vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,
+        ax:0,ay:.003, // very slight downward (no real gravity in space, artistic choice)
+        size:rand(.8,2.5),life:rand(1.5,4),
+        color:pick([color,color2,P.white,P.gold]),
+        type:'ember',trail:randInt(10,22),mass:rand(.5,2),
+      });
+    }
+
+    // Hot core remnant particles
+    for(let i=0;i<5;i++){
+      ps.emit({
+        x:x+rand(-10,10),y:y+rand(-10,10),
+        vx:rand(-.05,.05),vy:rand(-.05,.05),
+        size:rand(1.5,3),life:rand(5,12),
+        color:lerpC(color,P.white,.6),
+        type:'star',tSpeed:rand(2,5),mass:2,
+      });
+    }
+  }
+
+  draw(ctx){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(const n of this.novas){
+      // Core flash
+      if(n.coreA>.01){
+        const g=ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,n.radius*.4+5);
+        g.addColorStop(0,rgba(P.white,n.coreA));
+        g.addColorStop(.3,rgba(n.color,n.coreA*.5));
+        g.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=g;ctx.beginPath();ctx.arc(n.x,n.y,n.radius*.4+5,0,TAU);ctx.fill();
+      }
+
+      // Expanding shell — double ring for realism
+      if(n.ringA>.01&&n.radius>2){
+        ctx.beginPath();ctx.arc(n.x,n.y,n.radius,0,TAU);
+        ctx.strokeStyle=rgba(n.color,n.ringA);
+        ctx.lineWidth=Math.max(.5,n.ringW);ctx.stroke();
+
+        // Inner secondary ring (reflected shock)
+        ctx.beginPath();ctx.arc(n.x,n.y,n.radius*.65,0,TAU);
+        ctx.strokeStyle=rgba(n.color2,n.ringA*.3);
+        ctx.lineWidth=Math.max(.3,n.ringW*.5);ctx.stroke();
+      }
+
+      // Diffuse shell glow
+      if(n.shellA>.005){
+        const g2=ctx.createRadialGradient(n.x,n.y,n.radius*.7,n.x,n.y,n.radius*1.1);
+        g2.addColorStop(0,'rgba(0,0,0,0)');
+        g2.addColorStop(.5,rgba(n.color,n.shellA));
+        g2.addColorStop(1,'rgba(0,0,0,0)');
+        ctx.fillStyle=g2;ctx.beginPath();ctx.arc(n.x,n.y,n.radius*1.1,0,TAU);ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SHOOTING STARS — Realistic meteors
+// ═══════════════════════════════════════════════════════════
+class ShootingStarSystem{
+  constructor(){this.cd=0}
+
+  update(dt,treble,trebleAttack,ps){
+    this.cd=Math.max(0,this.cd-dt);
+    if(this.cd>0)return;
+    const chance=treble>.3?(treble-.3)*3+trebleAttack*8:0;
+    if(Math.random()<chance*dt*4){
+      this.spawn(ps,treble);
+      this.cd=.06+rand(0,.08);
+    }
+  }
+
+  spawn(ps,intensity){
+    const edge=randInt(0,4);
+    let x,y,angle;
+    const spd=rand(12,22)*(0.5+intensity);
+    switch(edge){
+      case 0:x=rand(0,W);y=-30;angle=rand(Math.PI*.2,Math.PI*.8);break;
+      case 1:x=W+30;y=rand(0,H);angle=rand(Math.PI*.6,Math.PI*1.4);break;
+      case 2:x=rand(0,W);y=H+30;angle=rand(-Math.PI*.8,-Math.PI*.2);break;
+      default:x=-30;y=rand(0,H);angle=rand(-.4,.4);break;
+    }
+
+    // Main head
+    ps.emit({
+      x,y,vx:Math.cos(angle)*spd,vy:Math.sin(angle)*spd,
+      size:rand(1.8,3),life:rand(.7,1.6),
+      color:pick([P.white,P.cyan,{r:200,g:220,b:255}]),
+      type:'shooting',trail:randInt(35,60),mass:.5,
+    });
+
+    // Fragmentation sparkles
+    for(let i=0;i<3;i++){
+      ps.emit({
+        x:x+rand(-5,5),y:y+rand(-5,5),
+        vx:Math.cos(angle)*spd*rand(.6,.9)+rand(-1,1),
+        vy:Math.sin(angle)*spd*rand(.6,.9)+rand(-1,1),
+        size:rand(.5,1.2),life:rand(.3,.8),
+        color:pick([P.white,P.cyan,P.gold]),
+        type:'ember',trail:randInt(8,15),mass:.3,
+      });
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SHOCKWAVE — Gravitational wave ripple
+// ═══════════════════════════════════════════════════════════
+class ShockwaveSystem{
+  constructor(){this.waves=[]}
+
+  trigger(x,y,strength=1){
+    this.waves.push({
+      x,y,r:5,maxR:DIAG*.55,
+      a:.3*strength,lw:2.5*strength,
+      color:pick([P.lavender,P.cyan,P.white]),
+      speed:10+strength*5,
+    });
+  }
+
+  update(dt,ps){
+    for(let i=this.waves.length-1;i>=0;i--){
+      const w=this.waves[i];
+      w.r+=w.speed*(1+w.r*.002)*60*dt;
+      w.a*=1-1.6*dt;
+      w.lw*=1-.6*dt;
+      // Push particles at the wavefront
+      if(ps)ps.pushFrom(w.x,w.y,.25*w.a,w.r+20);
+      if(w.a<.003||w.r>w.maxR)this.waves.splice(i,1);
+    }
+  }
+
+  draw(ctx){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(const w of this.waves){
+      ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,TAU);
+      ctx.strokeStyle=rgba(w.color,w.a);
+      ctx.lineWidth=Math.max(.3,w.lw);ctx.stroke();
+
+      // Subtle inner ring
+      if(w.r>20){
+        ctx.beginPath();ctx.arc(w.x,w.y,w.r*.85,0,TAU);
+        ctx.strokeStyle=rgba(w.color,w.a*.2);
+        ctx.lineWidth=Math.max(.2,w.lw*.3);ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  COSMIC DUST — Interstellar medium
+// ═══════════════════════════════════════════════════════════
+class CosmicDust{
+  constructor(){this.silence=0}
+  update(dt,vol,ps){
+    if(vol<.04){
+      this.silence+=dt;
+      if(this.silence>1.2&&Math.random()<.2){
+        ps.emit({
+          x:rand(0,W),y:rand(-20,H*.4),
+          vx:rand(-.15,.15),vy:rand(.15,.4),
+          size:rand(.4,1.2),life:rand(5,14),
+          color:pick([P.gold,P.teal,P.lavender,{r:200,g:180,b:140}]),
+          type:'dust',mass:.3,turbulence:rand(.5,2),
+        });
+      }
+    }else{
+      this.silence=0;
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CONSTELLATION LINKS
+// ═══════════════════════════════════════════════════════════
+class Constellations{
+  constructor(){this.links=[]}
+  update(dt,ps){
+    const stars=[];
+    for(const p of ps.particles){
+      if(p.alive&&p.type==='star'&&p.life>2.5)stars.push(p);
+      if(stars.length>60)break; // limit search
+    }
+    if(stars.length>3&&Math.random()<.015){
+      const s=pick(stars);
+      const near=[];
+      for(const q of stars){
+        if(q!==s&&dist(s.x,s.y,q.x,q.y)<100)near.push(q);
+        if(near.length>=2)break;
+      }
+      if(near.length>=2){
+        this.links.push({
+          pts:[{x:s.x,y:s.y},{x:near[0].x,y:near[0].y},{x:near[1].x,y:near[1].y}],
+          life:5,maxLife:5,color:pick([P.lavender,P.teal,P.cyan]),
+        });
+      }
+    }
+    for(let i=this.links.length-1;i>=0;i--){
+      this.links[i].life-=dt;
+      if(this.links[i].life<=0)this.links.splice(i,1);
+    }
+    if(this.links.length>15)this.links.splice(0,this.links.length-15);
+  }
+
+  draw(ctx){
+    for(const l of this.links){
+      const a=clamp(l.life/l.maxLife,0,1)*.1;
+      if(a<.005)continue;
+      ctx.strokeStyle=rgba(l.color,a);ctx.lineWidth=.4;
+      ctx.beginPath();
+      ctx.moveTo(l.pts[0].x,l.pts[0].y);
+      ctx.lineTo(l.pts[1].x,l.pts[1].y);
+      ctx.lineTo(l.pts[2].x,l.pts[2].y);
+      ctx.closePath();ctx.stroke();
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LENS FLARE — on bright events
+// ═══════════════════════════════════════════════════════════
+class LensFlare{
+  constructor(){this.flares=[]}
+
+  trigger(x,y,intensity,color){
+    this.flares.push({x,y,a:intensity*.5,color,age:0,dur:rand(.4,.8)});
+  }
+
+  update(dt){
+    for(let i=this.flares.length-1;i>=0;i--){
+      this.flares[i].age+=dt;
+      if(this.flares[i].age>=this.flares[i].dur)this.flares.splice(i,1);
+    }
+  }
+
+  draw(ctx){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    for(const f of this.flares){
+      const t=f.age/f.dur;
+      const a=f.a*(1-t)*(1-t);
+      if(a<.005)continue;
+
+      // Anamorphic streak (horizontal)
+      const g=ctx.createRadialGradient(f.x,f.y,0,f.x,f.y,80);
+      g.addColorStop(0,rgba(P.white,a*.6));
+      g.addColorStop(.3,rgba(f.color,a*.3));
+      g.addColorStop(1,'rgba(0,0,0,0)');
+
+      ctx.save();
+      ctx.translate(f.x,f.y);
+      ctx.scale(3,.4); // horizontal stretch
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,80,0,TAU);ctx.fill();
+      ctx.restore();
+
+      // Hex ghost
+      const cx=W/2,cy=H/2;
+      const gx=cx+(cx-f.x)*.3,gy=cy+(cy-f.y)*.3;
+      ctx.fillStyle=rgba(f.color,a*.1);
+      ctx.beginPath();ctx.arc(gx,gy,20,0,TAU);ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GALAXY APP
+// ═══════════════════════════════════════════════════════════
+class Galaxy{
+  constructor(){
+    this.audio=new AudioEngine();
+    this.ps=new ParticleSystem();
+    this.stars=new StarField();
+    this.nebula=new NebulaSystem();
+    this.nova=new SupernovaSystem();
+    this.meteor=new ShootingStarSystem();
+    this.shock=new ShockwaveSystem();
+    this.dust=new CosmicDust();
+    this.const_=new Constellations();
+    this.flare=new LensFlare();
+
+    this.lastT=0;this.running=false;
+    this.mx=W/2;this.my=H/2;
+    this.idleT=0;this.currentSample=null;
+
+    this._bind();
+    this._buildSamples();
+  }
+
+  _buildSamples(){
+    const grid=document.getElementById('samplesGrid');
+    const tray=document.getElementById('samplesTray');
+    SAMPLES.forEach((s,i)=>{
+      // Start screen grid
+      const btn=document.createElement('button');
+      btn.className='sample-btn';btn.textContent=s.name;
+      btn.dataset.idx=i;
+      btn.addEventListener('click',()=>this.playSample(i));
+      grid.appendChild(btn);
+
+      // In-app tray
+      const tb=document.createElement('button');
+      tb.className='st-btn';tb.textContent=s.name;
+      tb.dataset.idx=i;
+      tb.addEventListener('click',()=>this.playSample(i));
+      tray.appendChild(tb);
+    });
+  }
+
+  _bind(){
+    // Pointer
+    const cursor=document.getElementById('cursor');
+    const onMove=e=>{
+      const x=e.clientX||e.touches?.[0]?.clientX||this.mx;
+      const y=e.clientY||e.touches?.[0]?.clientY||this.my;
+      this.mx=x;this.my=y;
+      if(cursor){cursor.style.left=x+'px';cursor.style.top=y+'px'}
+    };
+    document.addEventListener('mousemove',onMove);
+    document.addEventListener('touchmove',e=>{e.preventDefault();onMove(e)},{passive:false});
+
+    // Click/tap burst
+    const burst=()=>{
+      if(!this.running)return;
+      for(let i=0;i<15;i++){
+        const a=(i/15)*TAU+rand(-.2,.2);
+        const spd=rand(1,3.5);
+        this.ps.emit({
+          x:this.mx,y:this.my,
+          vx:Math.cos(a)*spd,vy:Math.sin(a)*spd,
+          size:rand(.8,2.2),life:rand(.6,2),
+          color:pick(ALL_C),type:'ember',trail:10,mass:rand(.5,1.5),
+        });
+      }
+    };
+    document.addEventListener('click',e=>{
+      if(e.target.closest('#ui,#startOverlay,#hud'))return;
+      burst();
+    });
+    document.addEventListener('touchstart',e=>{
+      if(e.target.closest('#ui,#startOverlay,#hud'))return;
+      this.mx=e.touches[0].clientX;this.my=e.touches[0].clientY;
+      burst();
+    });
+
+    // Sensitivity
+    document.getElementById('sens').addEventListener('input',e=>{
+      this.audio.sensitivity=parseFloat(e.target.value);
+    });
+
+    // Start buttons
+    document.getElementById('goMic').addEventListener('click',()=>this.startMic());
+    document.getElementById('goFile').addEventListener('click',()=>document.getElementById('fileInput').click());
+    document.getElementById('goDemo').addEventListener('click',()=>this.startDemo());
+    document.getElementById('fileInput').addEventListener('change',e=>{
+      if(e.target.files[0])this.startFile(e.target.files[0]);
+    });
+
+    // HUD buttons
+    document.getElementById('btnMic').addEventListener('click',()=>this.startMic());
+    document.getElementById('btnUpload').addEventListener('click',()=>document.getElementById('fileInput').click());
+    document.getElementById('btnPause').addEventListener('click',()=>{
+      this.audio.togglePause();
+      document.getElementById('btnPause').classList.toggle('active');
+    });
+    document.getElementById('btnFS').addEventListener('click',()=>{
+      if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
+      else document.exitFullscreen?.();
+    });
+  }
+
+  async playSample(idx){
+    const s=SAMPLES[idx];
+    // Highlight buttons
+    document.querySelectorAll('.sample-btn,.st-btn').forEach(b=>{
+      b.classList.toggle('playing',parseInt(b.dataset.idx)===idx);
+    });
+    this.currentSample=idx;
+    try{
+      await this.audio.loadURL('sound/'+s.file,s.name);
+      this._enter(s.name);
+      document.getElementById('btnPause').style.display='flex';
+    }catch(e){
+      console.error('Failed to load sample:',e);
+    }
+  }
+
+  async startMic(){
+    try{
+      await this.audio.startMic();
+      this._enter('Microphone');
+      document.getElementById('btnMic').classList.add('active');
+      document.getElementById('btnPause').style.display='none';
+    }catch(e){
+      alert('Microphone access denied. Try a sample track or Demo mode.');
+    }
+  }
+
+  async startFile(file){
+    await this.audio.loadFile(file);
+    this._enter(file.name.replace(/\.[^.]+$/,''));
+    document.getElementById('btnPause').style.display='flex';
+  }
+
+  startDemo(){
+    this.audio.startDemo();
+    this._enter('Demo Mode');
+    document.getElementById('btnPause').style.display='none';
+  }
+
+  _enter(label){
+    document.getElementById('startOverlay').classList.add('hidden');
+    document.getElementById('hud').classList.add('show');
+    const np=document.getElementById('nowPlaying');
+    np.textContent=label;np.classList.add('show');
+    if(!this.running){this.running=true;this.lastT=performance.now();this.loop(this.lastT)}
+  }
+
+  onResize(){}
+
+  loop(ts){
+    if(!this.running)return;
+    const dt=Math.min((ts-this.lastT)/1000,.04);
+    this.lastT=ts;
+
+    // Audio
+    this.audio.update(dt);
+    const{bass,mid,treble,volume,isBeat,subBass,bassAttack,midAttack,trebleAttack}=this.audio;
+
+    // Update all systems
+    this.stars.update(dt,volume,mid,this.mx,this.my);
+    this.nebula.update(dt,volume,bass);
+    this.nova.update(dt,bass,bassAttack,this.ps);
+    this.meteor.update(dt,treble,trebleAttack,this.ps);
+    this.shock.update(dt,this.ps);
+    this.dust.update(dt,volume,this.ps);
+    this.const_.update(dt,this.ps);
+    this.flare.update(dt);
+    this.ps.update(dt);
+
+    // Mid-frequency star spawning
+    if(mid>.2){
+      const n=Math.floor((mid-.2)*3);
+      for(let i=0;i<n;i++){
+        this.ps.emit({
+          x:rand(0,W),y:rand(0,H),
+          vx:rand(-.2,.2),vy:rand(-.2,.2),
+          size:rand(.6,2.2),life:rand(2,7),
+          color:pick(STAR_TEMPS),type:'star',
+          tSpeed:rand(.5,3),mass:rand(.5,1.5),turbulence:rand(0,.5),
+        });
+      }
+    }
+
+    // Sub-bass rumble — large slow particles
+    if(subBass>.4&&Math.random()<subBass*.3){
+      this.ps.emit({
+        x:rand(W*.2,W*.8),y:rand(H*.2,H*.8),
+        vx:rand(-.5,.5),vy:rand(-.5,.5),
+        size:rand(2,4),life:rand(2,5),
+        color:pick([P.deepPurple,P.crimson,P.hotPink]),
+        type:'ember',trail:5,mass:3,turbulence:1,
+      });
+    }
+
+    // Beat
+    if(isBeat){
+      this.stars.jolt();
+      const sx=W/2+rand(-80,80),sy=H/2+rand(-80,80);
+      this.shock.trigger(sx,sy,clamp(bass*1.5,.5,1));
+      this.flare.trigger(sx,sy,bass,pick(WARM));
+    }
+
+    // Idle meteors
+    this.idleT+=dt;
+    if(this.idleT>rand(2.5,5)){
+      this.idleT=0;
+      this.meteor.spawn(this.ps,.25);
+    }
+
+    // Render
+    this._render(bass,mid,treble,volume);
+
+    // Freq bars UI
+    const bars=this.audio.getFreqBars(BAR_COUNT);
+    for(let i=0;i<BAR_COUNT;i++){
+      barEls[i].style.height=Math.max(1,bars[i]*35)+'px';
+    }
+
+    requestAnimationFrame(t=>this.loop(t));
+  }
+
+  _render(bass,mid,treble,vol){
+    // ── Background ──
+    bgX.fillStyle='#030108';
+    bgX.fillRect(0,0,W,H);
+    this.nebula.draw(bgX);
+    this.stars.draw(bgX);
+
+    // ── Main layer — motion trails via semi-transparent clear ──
+    const trailFade=.1+(1-vol)*.1;
+    mainX.fillStyle=`rgba(3,1,8,${trailFade})`;
+    mainX.fillRect(0,0,W,H);
+    this.const_.draw(mainX);
+    this.ps.draw(mainX);
+    this.nova.draw(mainX);
+    this.shock.draw(mainX);
+    this.flare.draw(mainX);
+
+    // ── Bloom pass ──
+    const bw=Math.ceil(W/4),bh=Math.ceil(H/4);
+    glowC.width=bw*DPR;glowC.height=bh*DPR;
+    glowC.style.width=W+'px';glowC.style.height=H+'px';
+    glowX.clearRect(0,0,bw*DPR,bh*DPR);
+    glowX.drawImage(mainC,0,0,bw*DPR,bh*DPR);
+    glowX.filter='blur(8px)';
+    glowX.drawImage(glowC,0,0);
+    glowX.filter='none';
+
+    // ── Cursor glow (desktop) ──
+    if(!isMobile){
+      const g=mainX.createRadialGradient(this.mx,this.my,0,this.mx,this.my,25);
+      g.addColorStop(0,'rgba(160,130,240,.08)');
+      g.addColorStop(1,'rgba(0,0,0,0)');
+      mainX.fillStyle=g;mainX.beginPath();mainX.arc(this.mx,this.my,25,0,TAU);mainX.fill();
+    }
+  }
+}
+
+// ═══ Init ═══
+let galaxy;
+document.addEventListener('DOMContentLoaded',()=>{
+  galaxy=new Galaxy();
+
+  // Idle background animation
+  const idle=()=>{
+    if(galaxy.running)return;
+    bgX.fillStyle='#030108';bgX.fillRect(0,0,W,H);
+    galaxy.nebula.update(1/60,0,0);
+    galaxy.stars.update(1/60,0,0,W/2,H/2);
+    galaxy.nebula.draw(bgX);
+    galaxy.stars.draw(bgX);
+    requestAnimationFrame(idle);
+  };
+  idle();
+});
+</script>
+</body>
+</html>
